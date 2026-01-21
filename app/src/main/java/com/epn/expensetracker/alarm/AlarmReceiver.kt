@@ -1,6 +1,5 @@
 package com.epn.expensetracker.alarm
 
-
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -14,30 +13,22 @@ import androidx.core.app.NotificationCompat
 import com.epn.expensetracker.MainActivity
 import com.epn.expensetracker.R
 
-/**
- * BroadcastReceiver que se ejecuta cuando la alarma se dispara.
- * Funciona incluso con la app completamente cerrada.
- */
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        mostrarNotificacion(context)
+        // Recuperamos el nombre del medicamento y el ID
+        val nombreMedicamento = intent.getStringExtra("NOMBRE_MEDICAMENTO") ?: "Medicamento"
+        val dosisMedicamento = intent.getStringExtra("DOSIS_MEDICAMENTO") ?: ""
+        val notificacionId = intent.getIntExtra("ID_MEDICAMENTO", 0)
 
-        // Reprogramar para el día siguiente
-        val hora = ReminderPreferences.obtenerHora(context)
-        val minuto = ReminderPreferences.obtenerMinuto(context)
-        ReminderScheduler.programarRecordatorio(context, hora, minuto)
+        mostrarNotificacion(context, nombreMedicamento, dosisMedicamento, notificacionId)
     }
 
-    private fun mostrarNotificacion(context: Context) {
+    private fun mostrarNotificacion(context: Context, nombre: String, dosis: String, id: Int) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        // IMPORTANTE: Cambia el ID del canal para que Android aplique los nuevos ajustes de sonido
-        // Si usas el mismo ID que antes, Android recordará la configuración vieja sin sonido.
-        val channelId = "expense_reminder_channel_v2"
+        val channelId = "medication_channel_alert"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Configurar atributos de audio para asegurar que suene
             val audioAttributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -45,44 +36,38 @@ class AlarmReceiver : BroadcastReceiver() {
 
             val canal = NotificationChannel(
                 channelId,
-                "Recordatorios de Gastos",
-                NotificationManager.IMPORTANCE_HIGH // Importancia ALTA para que haga ruido y vibre
+                "Recordatorios de Medicinas",
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Recordatorios diarios para registrar gastos"
+                description = "Canal para alarmas de medicamentos"
                 enableVibration(true)
-                vibrationPattern = longArrayOf(0, 500, 200, 500) // Patrón: espera 0, vibra 500ms, espera 200ms, vibra 500ms
+                vibrationPattern = longArrayOf(0, 1000, 500, 1000) // Vibra fuerte
                 setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), audioAttributes)
             }
             notificationManager.createNotificationChannel(canal)
         }
 
-        // Intent para abrir la app al tocar la notificación
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
+
         val pendingIntent = PendingIntent.getActivity(
             context,
-            0,
+            id, // ID único para el PendingIntent
             openIntent,
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notificacion = NotificationCompat.Builder(context, channelId) // Usa el nuevo ID
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("¿Registraste tus gastos?")
-            .setContentText("No olvides anotar lo que gastaste hoy")
-            .setPriority(NotificationCompat.PRIORITY_HIGH) // Prioridad alta para versiones viejas de Android
+        val notificacion = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground) // Asegúrate de tener un icono válido
+            .setContentTitle("¡Hora de tu medicina!")
+            .setContentText("Te toca tomar: $nombre $dosis")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .setDefaults(NotificationCompat.DEFAULT_ALL) // Activa luces, sonido y vibración por defecto
             .build()
 
-        notificationManager.notify(NOTIFICATION_ID, notificacion)
-    }
-
-    companion object {
-        const val CHANNEL_ID = "expense_reminder_channel"
-        const val NOTIFICATION_ID = 1001
+        notificationManager.notify(id, notificacion) // ID único para que no se reemplacen notificaciones
     }
 }

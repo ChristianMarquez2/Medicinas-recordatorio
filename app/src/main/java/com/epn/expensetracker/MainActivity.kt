@@ -10,115 +10,50 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue       // Importante
-import androidx.compose.runtime.mutableStateOf // Importante
-import androidx.compose.runtime.remember       // Importante
-import androidx.compose.runtime.setValue       // Importante
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.epn.expensetracker.alarm.ReminderPreferences
-import com.epn.expensetracker.alarm.ReminderScheduler
 import com.epn.expensetracker.data.local.AppDatabase
-import com.epn.expensetracker.data.repository.ExpenseRepository
-import com.epn.expensetracker.ui.ExpenseScreen
-import com.epn.expensetracker.ui.ExpenseViewModel
-import com.epn.expensetracker.ui.ExpenseViewModelFactory
-import com.epn.expensetracker.ui.SplashScreen // Importamos la nueva pantalla
+import com.epn.expensetracker.ui.MedicationScreen
+import com.epn.expensetracker.ui.MedicationViewModel
+import com.epn.expensetracker.ui.MedicationViewModelFactory
+import com.epn.expensetracker.ui.SplashScreen
 import com.epn.expensetracker.ui.theme.ExpenseTrackerTheme
 
 class MainActivity : ComponentActivity() {
 
-    // ... (Tus variables de horaPendiente, requestPermissionLauncher, etc. SIGUEN IGUAL) ...
-    private var horaPendiente = 21
-    private var minutoPendiente = 0
-
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            ReminderScheduler.programarRecordatorio(this, horaPendiente, minutoPendiente)
-        }
-    }
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Inicialización de base de datos y ViewModel (SIGUE IGUAL)
+        // Permisos para notificaciones en Android 13+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        // Base de datos y ViewModel
         val database = AppDatabase.getInstance(applicationContext)
-        val repository = ExpenseRepository(database.expenseDao())
-
-        val recordatorioActivo = ReminderPreferences.estaActivo(this)
-        val horaGuardada = ReminderPreferences.obtenerHora(this)
-        val minutoGuardado = ReminderPreferences.obtenerMinuto(this)
-
-        val viewModelFactory = ExpenseViewModelFactory(
-            repository,
-            recordatorioActivo,
-            horaGuardada,
-            minutoGuardado
-        )
+        val viewModelFactory = MedicationViewModelFactory(database.medicationDao(), applicationContext)
 
         setContent {
             ExpenseTrackerTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    // --- AQUÍ ESTÁ EL CAMBIO PRINCIPAL ---
-
-                    // Variable para controlar qué pantalla se muestra
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var showSplash by remember { mutableStateOf(true) }
 
                     if (showSplash) {
-                        // 1. Mostramos el Splash
-                        SplashScreen(
-                            onAnimationFinished = {
-                                // Cuando termina la animación, cambiamos el estado a false
-                                showSplash = false
-                            }
-                        )
+                        SplashScreen(onAnimationFinished = { showSplash = false })
                     } else {
-                        // 2. Mostramos la pantalla principal
-                        val viewModel: ExpenseViewModel = viewModel(factory = viewModelFactory)
-
-                        ExpenseScreen(
-                            viewModel = viewModel,
-                            onRecordatorioChange = { activo, hora, minuto ->
-                                manejarCambioRecordatorio(activo, hora, minuto)
-                            }
-                        )
+                        val viewModel: MedicationViewModel = viewModel(factory = viewModelFactory)
+                        MedicationScreen(viewModel = viewModel)
                     }
-                    // -------------------------------------
                 }
             }
-        }
-    }
-
-    // ... (Tu función manejarCambioRecordatorio SIGUE IGUAL) ...
-    private fun manejarCambioRecordatorio(activo: Boolean, hora: Int, minuto: Int) {
-        ReminderPreferences.guardarConfiguracion(this, activo, hora, minuto)
-        if (!activo) {
-            ReminderScheduler.cancelarRecordatorio(this)
-            return
-        }
-        horaPendiente = hora
-        minutoPendiente = minuto
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            when {
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED -> {
-                    ReminderScheduler.programarRecordatorio(this, hora, minuto)
-                }
-                else -> {
-                    requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-        } else {
-            ReminderScheduler.programarRecordatorio(this, hora, minuto)
         }
     }
 }
